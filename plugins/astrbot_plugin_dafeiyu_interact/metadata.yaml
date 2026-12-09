@@ -1,0 +1,10 @@
+name: astrbot_plugin_dafeiyu_interact
+display_name: 大肥鱼·轻量互动
+desc: 纯事件驱动的轻量互动：专属戳一戳多态反馈与回戳、读取群聊上下文流的护短插话、主人私聊/群聊@时的视觉看图吐槽。
+help: 无需指令；戳一戳、群聊吐槽主人、私聊或群聊@发图即可触发。配置见 interact_config.json。
+version: v1.0.0
+author: 大肥鱼
+repo: ""
+astrbot_version: ">=4.30.0"
+support_platforms:
+  - aiocqhttp

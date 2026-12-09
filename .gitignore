@@ -1,0 +1,60 @@
+# ============ 密钥与账号（绝不入库）============
+.env
+*.env
+!.env.example
+**/cmd_config.json
+**/webui.json
+
+# ============ 运行时数据 / 登录态 ============
+astrbot-data/
+napcat/
+voice_engine/
+qr/
+logs/
+*.log
+.need_verify
+.last_restart
+.dafeiyu-install.json
+**/*_state.json
+
+# ============ 大体积模型与音频（用户自备）============
+*.pth
+*.index
+*.onnx
+*.bin
+*.safetensors
+*.ckpt
+voice_models/
+sing_audio/
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.mp4
+
+# ============ 打包物与二维码 ============
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*qrcode*.png
+qr*.png
+二维码*.png
+
+# ============ Python / 工具链 ============
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+node_modules/
+
+# ============ 编辑器 / 系统 ============
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+.agents/

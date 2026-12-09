@@ -1,0 +1,81 @@
+{
+  "enabled": true,
+  "owner_ids": [],
+  "owner_aliases": ["主人"],
+  "adopt_private_as_owner": true,
+  "debug": false,
+  "affection": {
+    "initial": 60,
+    "min": 0,
+    "max": 100,
+    "daily_gain_cap": 12,
+    "daily_loss_cap": 6,
+    "natural_daily_gain": 1,
+    "stages": [
+      {"min": 0, "name": "嘴硬冤家"},
+      {"min": 40, "name": "傲娇同伴"},
+      {"min": 65, "name": "默契搭档"},
+      {"min": 85, "name": "偏爱专属"}
+    ]
+  },
+  "mood": {
+    "initial": 8,
+    "min": -50,
+    "max": 50,
+    "drift_per_hour": 0.6,
+    "drift_cap": 10
+  },
+  "interactions": {
+    "praise": {
+      "delta": 2,
+      "mood": 4,
+      "cooldown_seconds": 1800,
+      "keywords": ["好棒", "真棒", "厉害", "可爱", "喜欢你", "爱你", "最好了", "辛苦", "聪明", "漂亮", "好听", "优秀", "可靠", "贴心"]
+    },
+    "sing": {
+      "delta": 2,
+      "mood": 5,
+      "cooldown_seconds": 600,
+      "keywords": ["唱歌", "唱一首", "来一首", "点歌", "唱个", "开嗓"]
+    },
+    "sweet": {
+      "delta": 2,
+      "mood": 3,
+      "cooldown_seconds": 900,
+      "keywords": ["晚安", "早安", "想你", "抱抱", "摸摸头", "亲亲", "陪你", "谢谢", "别累着", "早点睡"]
+    },
+    "image": {"delta": 1, "mood": 2, "cooldown_seconds": 300},
+    "funny": {
+      "mood": 2,
+      "keywords": ["哈哈哈", "笑死", "绷不住", "名场面", "乐死", "笑不活"]
+    },
+    "perfunctory": {
+      "delta": -1,
+      "mood": -2,
+      "keywords": ["哦", "嗯", "随便", "不知道", "在忙", "困了", "好吧"]
+    },
+    "cold": {"gap_hours": 12, "delta": -1, "mood": -3},
+    "highlight_delta": 2
+  },
+  "diary": {
+    "auto_daily_limit": 1,
+    "cooldown_hours": 12,
+    "manual_cooldown_seconds": 60,
+    "min_chars": 60,
+    "max_chars": 120,
+    "recent_count": 3,
+    "show_full_affection": 60,
+    "hide_below": 45
+  },
+  "theater": {
+    "enabled": true,
+    "daily_limit": 1,
+    "cooldown_hours": 8,
+    "chance": 0.18,
+    "idle_min_minutes": 5,
+    "idle_max_minutes": 14,
+    "recent_active_minutes": 30,
+    "answer_expire_minutes": 180,
+    "unanswered_mood": -2
+  }
+}

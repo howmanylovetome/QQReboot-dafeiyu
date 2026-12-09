@@ -1,0 +1,49 @@
+{
+  "enabled": true,
+  "audio_dir": "sing_audio",
+  "duration_default": 30,
+  "duration_min": 5,
+  "duration_max": 60,
+  "fallback_songs": ["起风了", "小幸运", "告白气球"],
+  "hot_chart_id": 3778678,
+  "failed_lines": [
+    "这次没唱成，等会儿再让本小姐试一次。",
+    "嗓子没准备好，刚才那段不算。"
+  ],
+  "netease": {
+    "enabled": true,
+    "search_url": "https://music.163.com/api/search/get/web",
+    "lyric_url": "https://music.163.com/api/song/lyric",
+    "playlist_url": "https://music.163.com/api/playlist/detail",
+    "outer_url_template": "https://music.163.com/song/media/outer/url?id={id}.mp3",
+    "timeout": 15,
+    "max_candidates": 5,
+    "max_audio_mb": 12,
+    "min_score": 20,
+    "energy_tune": true
+  },
+  "local_gpu_tts": {
+    "enabled": true,
+    "api_url": "http://127.0.0.1:9880",
+    "character_name": "洛琪希",
+    "refer_wav_path": "voice_models/roxy/roxy_ref.wav",
+    "prompt_text": "はいそうですねルディ身長大きくなりましたね",
+    "prompt_lang": "ja",
+    "text_lang": "zh",
+    "speed_factor": 1.0,
+    "timeout": 90,
+    "api_key": ""
+  },
+  "rvc_enabled": false,
+  "rvc_api_url": "http://127.0.0.1:7865",
+  "rvc_model_name": "",
+  "rvc_pitch": 0,
+  "rvc_probe_timeout": 1.5,
+  "rvc_timeout": 180,
+  "rvc_f0_method": "rmvpe",
+  "rvc_index_rate": 0.75,
+  "rvc_protect": 0.33,
+  "rvc_vocal_gain": 1,
+  "rvc_inst_gain": 0.9,
+  "temp_keep_hours": 6
+}

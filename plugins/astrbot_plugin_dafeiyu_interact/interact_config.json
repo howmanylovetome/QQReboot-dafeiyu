@@ -1,0 +1,65 @@
+{
+  "enabled": true,
+  "owner_ids": [],
+  "owner_aliases": ["主人"],
+  "adopt_private_as_owner": true,
+  "debug": false,
+  "poke": {
+    "enabled": true,
+    "cooldown_seconds": 30,
+    "streak_window_seconds": 900,
+    "owner_replies": [
+      "（被戳得双马尾一炸，捂着脑袋往后跳）呜哇——主、主人！你戳哪儿呢！",
+      "（耳朵尖一下子红了，别扭地别过脸）……哼，就、就准你戳一下。",
+      "（假装生气地鼓起腮帮，尾巴却摇得飞快）再戳就咬你哦——只、只许再一下。",
+      "（悄悄往你手边挪了半步，小声）……有事就说啦，别光戳。"
+    ],
+    "owner_annoyed": [
+      "（炸毛，双手叉腰）都说了别戳了！主人你是鱼吗，记性只有七秒？",
+      "（气鼓鼓地拍开你的手）再戳、再戳我就把你的鱼干全没收！"
+    ],
+    "stranger_replies": [
+      "（冷着脸拍开你的手）……谁准你碰我了？",
+      "（眼神扫过去，往旁边挪了一步）乱戳什么，没礼貌。",
+      "（面无表情地掸了掸袖子）手闲就去搬砖，别来烦我。",
+      "（头也不抬）戳坏了你赔得起吗？"
+    ],
+    "stranger_annoyed": [
+      "（眯起眼，语气危险）我数到三。一。",
+      "（直接把你的手按回去）再戳一下，我就让管理把你禁言。"
+    ],
+    "back_chance_owner": 0.35,
+    "back_chance_stranger": 0.08,
+    "back_cooldown_seconds": 120,
+    "back_append_text": "（反手戳了回去）"
+  },
+  "defend": {
+    "enabled": true,
+    "daily_limit": 2,
+    "cooldown_hours": 3,
+    "chance": 0.35,
+    "window_messages": 10,
+    "join_window_seconds": 600,
+    "trigger_keywords": [
+      "笑死", "就这", "菜", "摆烂", "摸鱼", "笨蛋", "傻", "呆",
+      "肥", "胖", "懒", "迟到", "熬夜", "输了", "下饭", "抽象",
+      "离谱", "吐槽", "嫌弃", "阴阳", "又睡", "不靠谱", "拉胯"
+    ],
+    "replies": [
+      "（从角落探出头，抱着手臂）喂，当着本小姐的面说我主人坏话，问过我了吗？",
+      "（啪地放下鱼干，挡到主人前面）他怎么样，轮不到你们评价。",
+      "（慢悠悠飘过来，挑眉）你们聊得挺开心啊，要不要我也点评一下你们？",
+      "（哼了一声）我主人笨是他的事，只有我能说。"
+    ],
+    "llm_enabled": true,
+    "llm_timeout_seconds": 20
+  },
+  "vision": {
+    "enabled": true,
+    "provider_id": "siliconflow_vision",
+    "timeout_seconds": 60,
+    "max_chars": 160,
+    "max_image_mb": 10,
+    "failure_reply": "（凑近看了半天，皱眉）……这图本小姐看不清，重发一张。"
+  }
+}

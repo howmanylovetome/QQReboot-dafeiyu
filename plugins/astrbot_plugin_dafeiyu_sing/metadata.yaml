@@ -1,0 +1,10 @@
+name: astrbot_plugin_dafeiyu_sing
+display_name: 大肥鱼·唱歌
+desc: 大肥鱼唱歌 v2：静音加载、拒绝原唱、LRC 副歌定位、洛琪希声线清唱缓存
+help: 发送「唱首歌 / 唱一首晴天30s / 唱20秒 / 唱一分钟」；只发最终洛琪希语音条，无前置台词、无原唱。
+version: v2.1.0
+author: 大肥鱼
+repo: ""
+astrbot_version: ">=4.30.0"
+support_platforms:
+  - aiocqhttp

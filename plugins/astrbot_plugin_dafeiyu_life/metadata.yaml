@@ -1,0 +1,10 @@
+name: astrbot_plugin_dafeiyu_life
+display_name: 大肥鱼·赛博活人生活系统
+desc: 事件驱动的即兴生活系统：聊天有梗/斗嘴/聊歌/情绪波动时顺手发空间、改签名、换头像、摸鱼分享
+help: 说「换个头像」「发条空间」「换个签名」「刷抖音」「生活系统状态」可手动触发；自动行为纯即兴，无定时任务，上限见 life_config.json
+version: v1.1.0
+author: 大肥鱼
+repo: ""
+astrbot_version: ">=4.30.0"
+support_platforms:
+  - aiocqhttp

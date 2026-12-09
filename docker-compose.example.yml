@@ -1,0 +1,71 @@
+# 大肥鱼 · AstrBot（大脑）+ NapCat（QQ 协议端）
+#
+# ⚠️ 本文件是模板，不能直接运行：
+#    占位符由 scripts/install_dafeiyu.ps1 替换成你的安装目录，
+#    在安装目录下生成 docker-compose.yml 后再用。
+#
+# 镜像说明：NapCat 官方仓库已于 2026-11 清空，用 v4.18.42 归档镜像，
+#          只能 docker load 导入，禁止 docker compose pull napcat。
+
+name: dafeiyu
+
+services:
+  # ---------- 核心框架：AstrBot ----------
+  astrbot:
+    image: soulter/astrbot:latest
+    container_name: astrbot
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+    ports:
+      - "127.0.0.1:6185:6185"   # WebUI 管理面板
+      - "127.0.0.1:6199:6199"   # OneBot v11 反向 WS
+    volumes:
+      - "{{INSTALL_DIR}}/astrbot-data:/AstrBot/data"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; socket.create_connection(('127.0.0.1',6185),3).close(); socket.create_connection(('127.0.0.1',6199),3).close()"
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - dafeiyu-net
+
+  # ---------- QQ 协议端：NapCatQQ ----------
+  napcat:
+    image: mlikiowa/napcat-docker:v4.18.42
+    container_name: napcat
+    restart: unless-stopped
+    environment:
+      - NAPCAT_UID=1000
+      - NAPCAT_GID=1000
+      - TZ=Asia/Shanghai
+      - ACCOUNT=${QQ_ACCOUNT:-}
+    ports:
+      - "127.0.0.1:6099:6099"   # NapCat WebUI：扫码登录 + 反向 WS 配置
+    volumes:
+      - "{{INSTALL_DIR}}/napcat/config:/app/napcat/config"
+      - "{{INSTALL_DIR}}/napcat/QQ:/app/.config/QQ"
+    depends_on:
+      astrbot:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - dafeiyu-net
+
+networks:
+  dafeiyu-net:
+    driver: bridge

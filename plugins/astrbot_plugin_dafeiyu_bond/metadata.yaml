@@ -1,0 +1,10 @@
+name: astrbot_plugin_dafeiyu_bond
+display_name: 大肥鱼·情感羁绊
+desc: 事件驱动的轻量情感系统：好感度/心情值与关系阶段、大小姐秘密手账（60~120字，每日上限与12h冷却）、主人聊后闲暇窗口低概率触发的小剧场灵魂拷问。
+help: 无需配置即可用；私聊主人自动绑定。指令：查看好感度 / 秘密档案、写篇秘密日记、偷看日记 / 翻看手账。小剧场会在你聊完的闲暇窗口随机冒出来，直接回答 A/B 即可结算。配置见 bond_config.json，状态见 bond_state.json。
+version: v1.0.0
+author: 大肥鱼
+repo: ""
+astrbot_version: ">=4.30.0"
+support_platforms:
+  - aiocqhttp

@@ -1,0 +1,49 @@
+{
+  "enabled": true,
+  "city": "北京",
+  "owner_ids": [],
+  "adopt_private_as_owner": true,
+  "debug": false,
+  "weather": {
+    "enabled": true,
+    "timeout": 15,
+    "url_template": "https://wttr.in/{city}?format=j1&lang=zh",
+    "temp_drop_celsius": 5
+  },
+  "night": {
+    "enabled": true,
+    "start": "23:30",
+    "end": "04:00",
+    "min_gap_hours": 2,
+    "max_per_night": 2
+  },
+  "story": {
+    "enabled": true,
+    "min_chars": 150,
+    "max_chars": 250,
+    "llm_timeout": 60,
+    "tts": {
+      "enabled": true,
+      "api_url": "http://127.0.0.1:9880",
+      "refer_wav_path": "voice_models/roxy/roxy_ref.wav",
+      "prompt_text": "はいそうですねルディ身長大きくなりましたね",
+      "prompt_lang": "ja",
+      "text_lang": "zh",
+      "speed_factor": 1.0,
+      "timeout": 90,
+      "api_key": ""
+    }
+  },
+  "radar": {
+    "enabled": true,
+    "timeout": 8,
+    "cache_minutes": 30,
+    "daytime_chance": 0.015,
+    "day_start": 9,
+    "day_end": 21,
+    "max_items": 3,
+    "ranking_url": "https://api.bilibili.com/x/web-interface/ranking/v2?rid=1&type=all",
+    "pgc_url": "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=1",
+    "popular_url": "https://api.bilibili.com/x/web-interface/popular?ps=20&pn=1"
+  }
+}

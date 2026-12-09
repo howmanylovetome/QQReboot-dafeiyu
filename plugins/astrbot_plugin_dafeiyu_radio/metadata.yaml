@@ -1,0 +1,10 @@
+name: astrbot_plugin_dafeiyu_radio
+display_name: 大肥鱼·陪伴电台
+desc: 轻量陪伴电台：天气跨次元问候、深夜查岗催睡、洛琪希语音睡前微小说、B站二次元冲浪雷达，全部事件驱动。
+help: 说“讲个睡前故事 / 来段小电台 / 讲个微小说”听故事；说“最近有什么新番 / B站二次元热榜 / 冲浪雷达”看安利。其余自动触发，配置见 radio_config.json。
+version: v1.0.0
+author: 大肥鱼
+repo: ""
+astrbot_version: ">=4.30.0"
+support_platforms:
+  - aiocqhttp
