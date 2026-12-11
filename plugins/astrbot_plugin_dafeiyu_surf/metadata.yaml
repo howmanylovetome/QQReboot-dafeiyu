@@ -1,0 +1,10 @@
+name: astrbot_plugin_dafeiyu_surf
+display_name: 大肥鱼·刷视频
+desc: 群友甩 B 站 / 抖音链接自动解析标题、简介、热评并锐评；指令抓热门榜挑一条分享。只在被触发时联网，无后台轮询。
+help: 发 B 站/抖音链接自动锐评；指令：刷B站、刷抖音、刷视频、B站热榜、抖音热点。配置见 surf_config.json。
+version: v1.0.0
+author: 大肥鱼
+repo: ""
+astrbot_version: ">=4.30.0"
+support_platforms:
+  - aiocqhttp

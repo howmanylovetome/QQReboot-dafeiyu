@@ -1,6 +1,6 @@
 # 大肥鱼 QQ 陪伴机器人 · 开源版
 
-> **AstrBot（大脑）+ NapCat（QQ 协议端）+ 5 个原创插件**，跑在 Windows + Docker Desktop 上。
+> **AstrBot（大脑）+ NapCat（QQ 协议端）+ 6 个原创插件**，跑在 Windows + Docker Desktop 上。
 > **零硬编码**：装到哪个盘、哪个目录都行，脚本会按你给的路径生成 `docker-compose.yml`。
 > **AI 可接管**：把本仓库链接丢给你的 AI 编程助手，它会先核对清单再全自动部署。
 
@@ -15,7 +15,8 @@
 | 3 | **大模型 API Key** | DeepSeek / OpenAI 兼容 Key。长期记忆另需向量模型（如 `bge-m3`），看图另需 VL 模型 | 机器人能上线，但不会说话 |
 | 4 | **显卡 / RVC 真唱开关** | 有没有 NVIDIA 显卡？要不要开 RVC 换声真唱 | 默认关闭，自动走清唱，**不报错** |
 | 5 | **自备 `.pth / .index` 模型** | 想真唱必须自己有 RVC 模型；洛琪希声线需 GPT-SoVITS 权重 + 参考音频 | 模型体积大且涉及版权，**不进仓库**，没有就只清唱 |
-| 6 | **Docker Desktop** | 已安装并能正常启动 | 两个容器都起不来 |
+| 6 | **参考干声（可选）** | 5~15 秒纯人声片段（无 BGM），放进 `plugins\astrbot_plugin_dafeiyu_sing\models\ref_audio\`；想开云端克隆再给 Breeze / ElevenLabs / Fish 的 Key | 不影响跑通，只影响音色像不像 |
+| 7 | **Docker Desktop** | 已安装并能正常启动 | 两个容器都起不来 |
 
 > **一句话给普通用户**：你不需要会用命令行。把这行仓库地址发给你的 AI 编程助手（DeepSeek / Claude Code / 豆包 / Cursor 都行），说「照 README 和 AGENT_INSTALL.md 帮我装一个」，它会先逐条问你上面 6 项，确认后再全自动完成部署。
 
@@ -32,14 +33,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
 安装脚本会做这些事（全程无写死路径）：
 
 1. 建好 `astrbot-data / napcat / qr / voice_engine` 目录结构；
-2. 把 5 个插件复制进 `astrbot-data\plugins`；
+2. 把 6 个插件复制进 `astrbot-data\plugins`；
 3. 生成 `.env`、`docker-compose.yml`（挂载路径 = 你的 `-InstallDir`）、`start_dafeiyu.bat`；
 4. 生成 `start-bot.ps1` / `watchdog.ps1` 两个守护脚本（自动定位它们所在目录，不认死盘符）；
 5. 打印下一步：填 Key → `docker load` NapCat 镜像 → 扫一次码。
 
 > 不想用命令行？也可以只把仓库下载下来，然后对 AI 说："读 AGENT_INSTALL.md，逐条问我，然后装。"
 
-## 🎭 5 个插件
+## 🎭 6 个插件
 
 | 插件 | 版本 | 玩法 | 怎么触发 |
 |---|---|---|---|
@@ -48,12 +49,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
 | **interact** | v1.0.0 | 戳一戳多态回戳、群聊护短插话、看图吐槽 | 直接戳头像；群里有人怼主人时可能插话 |
 | **bond** | v1.0.0 | 好感度 / 心情值 / 关系阶段 + 大小姐秘密手账 | `查看好感度`、`秘密档案`、`写篇秘密日记`、`偷看日记` |
 | **radio** | v1.0.0 | 天气问候、深夜查岗催睡、睡前微小说、B站新番安利 | `讲个睡前故事`、`来段小电台`、`最近有什么新番` |
+| **surf** | v1.0.0 | 群友甩 B 站/抖音链接 → 解析标题、简介、热评后锐评；指令抓热榜挑一条分享。只在触发时联网 | 直接发链接；`刷B站`、`刷抖音`、`刷视频`、`B站热榜`、`抖音热点` |
 
 ## 📁 仓库结构
 
 ```
 QQReboot-dafeiyu/
-├─ plugins/                     # 5 个插件源码（进 AstrBot 的 plugins 目录）
+├─ plugins/                     # 6 个插件源码（进 AstrBot 的 plugins 目录）
 ├─ config/sing_config.example.json
 ├─ scripts/
 │  ├─ install_dafeiyu.ps1       # 主安装器，-InstallDir 自定义路径

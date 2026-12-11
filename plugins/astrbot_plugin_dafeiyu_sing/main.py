@@ -96,6 +96,26 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "rvc_protect": 0.33,
     "rvc_vocal_gain": 1.0,
     "rvc_inst_gain": 0.9,
+    # ---------- 云端活人感 TTS / 零样本声音克隆（可选；未配置时静默走本地 TTS）----------
+    # provider: breeze / elevenlabs（ElevenLabs 兼容，含 BreezeBlue）| fish（Fish-Speech）| openai（/v1/audio/speech）
+    "voice_clone_mode": {
+        "enabled": False,
+        "provider": "breeze",
+        "api_url": "",
+        "api_key": "",
+        "voice_id": "",
+        "model": "eleven_multilingual_v2",
+        "ref_audio_dir": "models/ref_audio",
+        "ref_audio_file": "",
+        "stability": 0.45,
+        "similarity_boost": 0.8,
+        "style": 0.35,
+        "speaker_boost": True,
+        "speed": 1.0,
+        "timeout": 60,
+        "max_chars": 220,
+        "humanize": True,
+    },
     "temp_keep_hours": 6,
 }
 
@@ -1154,7 +1174,7 @@ class DafeiyuSingPlugin(Star):
     # ---------- TTS ----------
 
     def _tts_enabled(self) -> bool:
-        return bool((self._conf.get("local_gpu_tts") or {}).get("enabled"))
+        return self._clone_enabled() or bool((self._conf.get("local_gpu_tts") or {}).get("enabled"))
 
     @staticmethod
     def _tts_urls(api_url: str) -> list[str]:
@@ -1178,7 +1198,143 @@ class DafeiyuSingPlugin(Star):
             pass
         return list(dict.fromkeys(url for url in urls if url))
 
+    # ---------- 云端活人感 TTS / 零样本声音克隆 ----------
+
+    def _clone_cfg(self) -> dict[str, Any]:
+        return self._conf.get("voice_clone_mode") or {}
+
+    def _clone_enabled(self) -> bool:
+        cfg = self._clone_cfg()
+        return bool(cfg.get("enabled")) and bool(str(cfg.get("api_url") or "").strip())
+
+    def _clone_ref_audio(self) -> Path | None:
+        """参考干声：优先 ref_audio_file；否则取 models/ref_audio 下第一段音频。"""
+        cfg = self._clone_cfg()
+        exts = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac"}
+        raw = str(cfg.get("ref_audio_file") or "").strip()
+        if raw:
+            p = Path(raw)
+            if not p.is_absolute():
+                p = PLUGIN_DIR / raw
+            if p.is_file():
+                return p
+        root = Path(str(cfg.get("ref_audio_dir") or "models/ref_audio"))
+        if not root.is_absolute():
+            root = PLUGIN_DIR / root
+        if root.is_dir():
+            for f in sorted(root.iterdir()):
+                if f.is_file() and f.suffix.lower() in exts:
+                    return f
+        return None
+
+    @staticmethod
+    def _humanize_text(text: str, max_chars: int = 220) -> str:
+        """去 markdown/表情、长句断句、补停顿标点，让克隆音听起来像在换气。"""
+        t = re.sub(r"[*_`#>\[\]【】]", "", str(text or ""))
+        t = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", t)
+        t = re.sub(r"\s+", " ", t).strip()
+        t = t.replace("……", "，").replace("...", "，").replace("…", "，")
+        t = re.sub(r"[，,]{2,}", "，", t)
+        parts = re.split(r"(?<=[。！？!?；;])", t)
+        chunks: list[str] = []
+        for seg in [p.strip() for p in parts if p.strip()]:
+            while len(seg) > 28:
+                cut = max(seg.rfind("，", 0, 28), seg.rfind(" ", 0, 28), 26)
+                if cut <= 4:
+                    cut = 28
+                chunks.append(seg[: cut + 1].strip())
+                seg = seg[cut + 1 :].strip()
+            if seg:
+                chunks.append(seg)
+        out = ""
+        for c in chunks:
+            if out and len(out) + len(c) > max_chars:
+                break
+            out += c + ("" if c[-1] in "。！？!?；;，," else "，")
+        out = out.rstrip("，")
+        if out and out[-1] not in "。！？!?；;…":
+            out += "。"
+        return out[:max_chars]
+
+    async def _tts_clone_record(self, text: str) -> Record | None:
+        if not self._clone_enabled():
+            return None
+        cfg = self._clone_cfg()
+        ref = self._clone_ref_audio()
+        clean = self._humanize_text(text, int(_as_float(cfg.get("max_chars"), 220)))
+        if not clean:
+            return None
+        provider = str(cfg.get("provider") or "breeze").lower()
+        base = str(cfg.get("api_url") or "").rstrip("/")
+        key = str(cfg.get("api_key") or "")
+        headers = {"Content-Type": "application/json"}
+        if key:
+            if provider in {"breeze", "elevenlabs"}:
+                headers["xi-api-key"] = key
+            else:
+                headers["Authorization"] = f"Bearer {key}"
+        timeout = aiohttp.ClientTimeout(total=_as_float(cfg.get("timeout"), 60))
+        try:
+            session = await self._get_session()
+            if provider in {"breeze", "elevenlabs"}:
+                voice = str(cfg.get("voice_id") or "21m00Tcm4TlvDq8ikWAM")
+                url = f"{base}/v1/text-to-speech/{voice}?output_format=mp3_44100_128"
+                payload = {
+                    "text": clean,
+                    "model_id": str(cfg.get("model") or "eleven_multilingual_v2"),
+                    "voice_settings": {
+                        "stability": _as_float(cfg.get("stability"), 0.45),
+                        "similarity_boost": _as_float(cfg.get("similarity_boost"), 0.8),
+                        "style": _as_float(cfg.get("style"), 0.35),
+                        "use_speaker_boost": bool(cfg.get("speaker_boost", True)),
+                    },
+                }
+                suffix = ".mp3"
+            elif provider == "fish":
+                if ref is None:
+                    raise RuntimeError("fish 需要 models/ref_audio 下的参考干声")
+                import base64 as _b64
+
+                url = f"{base}/v1/tts"
+                payload = {
+                    "text": clean,
+                    "reference_audio": _b64.b64encode(ref.read_bytes()).decode(),
+                    "format": "wav",
+                }
+                suffix = ".wav"
+            else:
+                url = f"{base}/audio/speech" if base.endswith("/v1") else f"{base}/v1/audio/speech"
+                payload = {
+                    "model": str(cfg.get("model") or "tts-1"),
+                    "voice": str(cfg.get("voice_id") or "alloy"),
+                    "input": clean,
+                    "speed": _as_float(cfg.get("speed"), 1.0),
+                    "response_format": "mp3",
+                }
+                suffix = ".mp3"
+
+            async with session.post(url, json=payload, headers=headers, timeout=timeout) as resp:
+                if resp.status != 200:
+                    err_txt = (await resp.text())[:200]
+                    raise RuntimeError(f"HTTP {resp.status}: {err_txt}")
+                data = await resp.read()
+            if not data or len(data) < 1500:
+                raise ValueError(f"音频过短: {len(data) if data else 0}")
+            self._temp_dir().mkdir(parents=True, exist_ok=True)
+            out = self._temp_dir() / f"clone_{uuid.uuid4().hex[:8]}{suffix}"
+            out.write_bytes(data)
+            logger.info("[唱歌] 语音克隆命中: %s -> %s", provider, out.name)
+            return Record.fromFileSystem(str(out))
+        except Exception as exc:
+            if not getattr(self, "_clone_warned", False):
+                self._clone_warned = True
+                logger.warning("[唱歌] 语音克隆失败，回退本地 TTS: %r", exc)
+            return None
+
     async def _tts_record(self, text: str) -> Record | None:
+        cloned = await self._tts_clone_record(text)
+        if cloned is not None:
+            return cloned
         cfg = self._conf.get("local_gpu_tts") or {}
         if not cfg.get("enabled"):
             return None

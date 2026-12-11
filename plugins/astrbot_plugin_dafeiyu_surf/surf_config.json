@@ -1,0 +1,24 @@
+{
+  "enabled": true,
+  "owner_ids": [],
+  "owner_aliases": ["主人"],
+  "debug": false,
+  "bilibili": true,
+  "douyin": true,
+  "auto_reply_links": true,
+  "cooldown_seconds": 90,
+  "daily_limit": 40,
+  "max_chars": 260,
+  "hot_top_n": 10,
+  "pick_count": 1,
+  "llm_timeout": 25,
+  "request_timeout": 12,
+  "allow_private": true,
+  "allow_group": true,
+  "mute_keywords": [],
+  "fallback_lines": [
+    "这条我扫过了，没什么意思，你们自己看吧。",
+    "哟，还知道给我看这个？行吧，勉强算你有点品味。",
+    "别刷了，眼睛要瞎了。……要看也是我先看。"
+  ]
+}

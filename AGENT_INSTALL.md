@@ -17,7 +17,8 @@
 | 3 | 用哪家大模型？Key 是多少？ | DeepSeek / OpenAI 兼容 Key | 没有 Key 就先装好框架，通对话最后补 |
 | 4 | 电脑有 NVIDIA 显卡吗？要开 RVC 真唱吗？ | 是 / 否 | 默认**不开**：`rvc_model_name` 留空，自动清唱 |
 | 5 | 有没有自己的 RVC `.pth` + `.index`？洛琪希声线模型有吗？ | 有 / 没有 | 没有就跳过 RVC，仓库不含模型 |
-| 6 | Docker Desktop 装了吗、能启动吗？ | 能 | 不能就先装 Docker Desktop 再回来 |
+| 6 | 有没有 5~15 秒干净人声当参考干声？有 Breeze / ElevenLabs / Fish 的 Key 吗？ | 有 / 没有 | 没有就跳过云端克隆，走本地 TTS，不影响使用 |
+| 7 | Docker Desktop 装了吗、能启动吗？ | 能 | 不能就先装 Docker Desktop 再回来 |
 
 问完把结论复述给用户确认一次，再开始装。
 
@@ -40,7 +41,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
 
 - 脚本必须收到 `-InstallDir`；用户没给就由你问出来再传，**不要**依赖脚本的交互提示（AI 调用时加 `-NonInteractive` 更稳）。
 - 加 `-NonInteractive` 时若仍未给 `-InstallDir`，脚本回退到**当前目录**。
-- 装完检查这三个文件都存在：`$InstallDir\docker-compose.yml`、`$InstallDir\.env`、`$InstallDir\astrbot-data\plugins\astrbot_plugin_dafeiyu_sing`。
+- 装完检查这四个目录 / 文件都存在：`$InstallDir\docker-compose.yml`、`$InstallDir\.env`、`$InstallDir\astrbot-data\plugins\astrbot_plugin_dafeiyu_sing`、`$InstallDir\astrbot-data\plugins\astrbot_plugin_dafeiyu_surf`。
 - 打开 `docker-compose.yml` 看 `volumes` 是否指向 `$InstallDir`；若是 `D:/qqbot` 说明渲染失败，停下重来。
 
 ## 第 3 步 · 模型与语音
@@ -62,6 +63,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
   "refer_wav_path": "<$InstallDir>/astrbot-data/voice_models/roxy/roxy_ref.wav"
 }
 ```
+
+**活人感语音克隆（第 6 条答「有」才做）**：参考干声放进
+`$InstallDir\astrbot-data\plugins\astrbot_plugin_dafeiyu_sing\models\ref_audio\`（一个文件就够，5~15 秒、无 BGM），
+再改 `sing_config.json` 的 `voice_clone_mode`：
+
+```json
+"voice_clone_mode": {
+  "enabled": true,
+  "provider": "breeze",
+  "api_url": "https://api.breeze.blue",
+  "api_key": "<你的 key>",
+  "voice_id": "<克隆音色 ID>",
+  "stability": 0.45, "similarity_boost": 0.8, "style": 0.35
+}
+```
+
+`provider` 支持 `breeze`（ElevenLabs 兼容）/ `elevenlabs` / `fish` / `openai`。
+失败会自动回退本地 GPT-SoVITS，再失败只发文字，**绝不崩溃**；不想用就保持 `enabled: false`。
 
 RVC（只有第 4 条答「要」才做）：
 
@@ -86,7 +105,8 @@ docker exec astrbot sh -c "grep 1837 /proc/net/tcp | grep -c ' 01 '"   # 1=在�
 ## 第 5 步 · 验收
 
 1. 私聊「唱首歌」→ 应收到一条语音；「查看好感度」→ 应有文字。
-2. `docker logs astrbot --tail 50` 搜 `Traceback`，无输出即通过。
+2. 「刷B站」或直接发一个 B 站链接 → 应返回一条热点分享 / 锐评，且 90 秒内再发会被冷却拦下。
+3. `docker logs astrbot --tail 50` 搜 `Traceback`，无输出即通过。
 3. 唱歌无声：查 `Get-NetTCPConnection -LocalPort 9880`，再查 `sing_config.json` 的 `rvc_model_name` 是否误开。
 4. 掉线：先重启 `astrbot`；仍掉线再 `docker restart napcat` 并扫码，别连着重启（会触发 QQ 风控）。
 

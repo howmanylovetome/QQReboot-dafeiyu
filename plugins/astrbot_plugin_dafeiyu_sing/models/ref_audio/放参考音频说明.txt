@@ -1,0 +1,29 @@
+把参考干声放这里（放一个就好）
+================================
+
+用途：给 sing 插件的「零样本声音克隆」提供音色参考。
+
+要求
+1. 时长 5~15 秒，只要人声干声，不要 BGM、不要混响、不要观众笑声。
+2. 格式：wav / mp3 / m4a / flac 都行，优先 44.1kHz 单声道 wav。
+3. 内容：连续说 2~4 句话，情绪平稳，别喊、别拖长音。
+4. 命名随意，插件按文件名排序取第一个；想指定就填 sing_config.json 的
+   voice_clone_mode.ref_audio_file（相对本插件目录或绝对路径）。
+
+来源提醒
+- 只用你有权使用的声音（自己的录音、已授权的素材）。
+- 动漫角色原声属于版权方，自用学习可以，**不要二次分发**，本仓库也永远不收这类文件。
+
+放好后怎么开
+1. 编辑 astrbot-data/config/sing_config.json：
+   "voice_clone_mode": {
+     "enabled": true,
+     "provider": "breeze",        // 或 elevenlabs / fish / openai
+     "api_url": "https://api.breeze.blue",
+     "api_key": "你的 key",
+     "voice_id": "克隆音色 ID",
+     ...
+   }
+2. docker restart astrbot（插件配置改完会自动热读，首次建议重启一次）。
+3. 私聊发「唱首歌」或让它在念白时出声，日志出现「语音克隆命中」即成功。
+   任何一步失败都会自动回退本地 GPT-SoVITS → 再失败就发文字提示，不会崩。
