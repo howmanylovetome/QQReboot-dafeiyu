@@ -190,9 +190,170 @@ class DafeiyuLifePlugin(Star):
         self._reload_config(force=True)
         self._load_state()
 
+    # ===== DAFEIYU-AUTONOMY-PATCH =====
+    # ---------- 外部节律 + 概率掷骰自主意识 ----------
+
+    _AUTONOMY_DEFAULT = {
+        "enabled": True,
+        "min_interval_min": 25,
+        "max_interval_min": 60,
+        "base_chance": 0.35,
+        "daily_max": 6,
+        "quiet_start": "01:30",
+        "quiet_end": "07:30",
+        "weekend_bonus": 1.2,
+        "rhythm": {
+            "lunch": {"start": "11:30", "end": "13:00", "weight": 1.35},
+            "night": {"start": "22:30", "end": "01:00", "weight": 1.5},
+            "work":  {"start": "09:00", "end": "18:00", "weight": 0.7},
+        },
+        "lines": [
+            "喂，主人在干嘛？……我才不是想你了，就是随便问问。",
+            "有点无聊。你那边有什么好玩的没有？",
+            "刚发了会儿呆。……你要是也在摸鱼，就当我没说。",
+            "水喝了吗？别老是盯着屏幕。",
+            "哼，一天不理人。算了，我先开口就我先开口。",
+        ],
+    }
+
+    def _autonomy_cfg(self) -> dict:
+        block = self._conf.get("autonomy")
+        if not isinstance(block, dict):
+            return dict(self._AUTONOMY_DEFAULT)
+        merged = dict(self._AUTONOMY_DEFAULT)
+        merged.update(block)
+        return merged
+
+    @staticmethod
+    def _autonomy_in_window(now_hm: str, start: str, end: str) -> bool:
+        if start <= end:
+            return start <= now_hm <= end
+        return now_hm >= start or now_hm <= end
+
+    def _autonomy_weight(self, cfg: dict) -> float:
+        now = self._now()
+        hm = now.strftime("%H:%M")
+        weight = 1.0
+        for name, win in (cfg.get("rhythm") or {}).items():
+            if not isinstance(win, dict):
+                continue
+            if self._autonomy_in_window(hm, str(win.get("start")), str(win.get("end"))):
+                weight = max(weight, float(win.get("weight") or 1.0))
+        if now.weekday() >= 5:
+            weight *= float(cfg.get("weekend_bonus") or 1.0)
+        return weight
+
+    def _autonomy_log(self, entry: dict) -> None:
+        import json as _json
+        path = Path(__file__).resolve().parent / "data" / "autonomy_log.json"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            data = []
+            if path.is_file():
+                try:
+                    data = _json.loads(path.read_text(encoding="utf-8"))
+                except Exception:
+                    data = []
+            if not isinstance(data, list):
+                data = []
+            data.append(entry)
+            path.write_text(
+                _json.dumps(data[-200:], ensure_ascii=False, indent=1), encoding="utf-8"
+            )
+        except Exception:
+            pass
+
+    async def _autonomy_tick(self) -> None:
+        import json as _json
+        import random as _random
+        from datetime import datetime as _dt
+
+        cfg = self._autonomy_cfg()
+        if not cfg.get("enabled", True):
+            return
+        now = self._now()
+        hm = now.strftime("%H:%M")
+        day = self._today()
+        log_path = Path(__file__).resolve().parent / "data" / "autonomy_log.json"
+        today_count = 0
+        if log_path.is_file():
+            try:
+                rows = _json.loads(log_path.read_text(encoding="utf-8"))
+                today_count = sum(1 for r in rows if r.get("date") == day and r.get("action") == "speak")
+            except Exception:
+                today_count = 0
+
+        if today_count >= int(cfg.get("daily_max") or 6):
+            return
+        if self._autonomy_in_window(hm, str(cfg.get("quiet_start")), str(cfg.get("quiet_end"))):
+            return
+        weight = self._autonomy_weight(cfg)
+        chance = max(0.0, min(0.95, float(cfg.get("base_chance") or 0.35) * weight))
+        roll = _random.random()
+        speak = roll < chance
+        line = _random.choice(cfg.get("lines") or self._AUTONOMY_DEFAULT["lines"])
+        entry = {
+            "ts": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "date": day,
+            "rhythm_weight": round(weight, 2),
+            "chance": round(chance, 2),
+            "roll": round(roll, 2),
+            "action": "speak" if speak else "silent",
+            "reason": (
+                f"节律权重{weight:.2f} × 基础{cfg.get('base_chance')} = {chance:.2f}，掷出 {roll:.2f}"
+                + ("，达标开口" if speak else "，忍住没说")
+            ),
+            "text": line if speak else "",
+        }
+        if not speak:
+            self._autonomy_log(entry)
+            return
+        umo = ""
+        try:
+            umo = self._owner_umo()
+        except Exception:
+            umo = ""
+        if not umo:
+            entry["action"] = "silent"
+            entry["reason"] += "（还没有主人会话，改为沉默）"
+            self._autonomy_log(entry)
+            return
+        try:
+            await self._notify_owner(line)
+            self._autonomy_log(entry)
+            logger.info("[生活] 自主意识开口: %s", line)
+        except Exception as exc:
+            entry["action"] = "silent"
+            entry["reason"] += f"（发送失败: {exc!r}）"
+            self._autonomy_log(entry)
+
+    async def _autonomy_loop(self) -> None:
+        import random as _random
+        await asyncio.sleep(90)
+        while True:
+            try:
+                await self._autonomy_tick()
+            except Exception as exc:
+                logger.warning("[生活] 自主意识 tick 失败: %r", exc)
+            cfg = self._autonomy_cfg()
+            lo = max(5, int(cfg.get("min_interval_min") or 25))
+            hi = max(lo + 5, int(cfg.get("max_interval_min") or 60))
+            await asyncio.sleep(_random.randint(lo * 60, hi * 60))
+
+    def _start_autonomy(self) -> None:
+        if getattr(self, "_autonomy_task", None):
+            return
+        if not self._autonomy_cfg().get("enabled", True):
+            return
+        try:
+            self._autonomy_task = asyncio.create_task(self._autonomy_loop())
+        except Exception as exc:
+            logger.warning("[生活] 自主意识启动失败: %r", exc)
+
     async def initialize(self) -> None:
         self._ensure_dirs()
         self._cleanup_tmp()
+        self._start_autonomy()
         logger.info(
             "[生活] 即兴模式就绪（无定时任务）| 头像=%s | 空间=%s | 签名=%s | 节日=%s | 摸鱼=%s",
             "开" if self._cfg("avatar", "enabled", True) else "关",

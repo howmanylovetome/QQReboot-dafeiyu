@@ -750,6 +750,179 @@ class DafeiyuInteractPlugin(Star):
         if self._conf.get("debug", False):
             logger.debug(f"[{PLUGIN_NAME}] {message}", *args)
 
+    # ===== DAFEIYU-AUTONOMY-PATCH =====
+    # ---------- 省 Token 群聊门禁 ----------
+
+    _GATE_DEFAULT = {
+        "enabled": True,
+        "min_score": 6,
+        "cooldown_minutes": 10,
+        "daily_max": 5,
+        "reply_chance": 0.55,
+        "max_chars": 60,
+        "min_len": 6,
+        "interest_words": [
+            "好不好", "怎么办", "为什么", "有没有", "推荐", "求", "怎么",
+            "大肥鱼", "唱歌", "吃什么", "好累", "好烦", "无聊", "失眠",
+            "难过", "开心", "上班", "上课", "下班", "熬夜",
+        ],
+    }
+
+    def _gate_cfg(self) -> dict:
+        block = self._conf.get("gate")
+        merged = dict(self._GATE_DEFAULT)
+        if isinstance(block, dict):
+            merged.update(block)
+        return merged
+
+    def _gate_score(self, text: str) -> int:
+        cfg = self._gate_cfg()
+        t = (text or "").strip()
+        if len(t) < int(cfg.get("min_len") or 6):
+            return 0
+        if re.fullmatch(r"https?://\S+", t):
+            return 0
+        score = 2
+        hits = sum(1 for w in (cfg.get("interest_words") or []) if w and w in t)
+        score += min(6, hits * 2)
+        if any(x in t for x in ("?", "？", "吗", "呢")):
+            score += 2
+        if any(x in t for x in ("主人", "大肥鱼")):
+            score += 2
+        if len(t) >= 20:
+            score += 1
+        return score
+
+    def _gate_allow(self, event: AstrMessageEvent) -> bool:
+        cfg = self._gate_cfg()
+        if not cfg.get("enabled", True):
+            return False
+        umo = getattr(event, "unified_msg_origin", "") or ""
+        day = _today()
+        st = self._state.setdefault("gate", {})
+        if st.get("date") != day:
+            st.clear()
+            st["date"] = day
+            st["count"] = 0
+            st["last"] = {}
+        if int(st.get("count", 0)) >= int(cfg.get("daily_max") or 5):
+            return False
+        last = float((st.get("last") or {}).get(umo, 0) or 0)
+        if time.time() - last < float(cfg.get("cooldown_minutes") or 10) * 60:
+            return False
+        st["last"] = dict(st.get("last") or {})
+        st["last"][umo] = time.time()
+        st["count"] = int(st.get("count", 0)) + 1
+        self._save_state()
+        return True
+
+    @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE, priority=70)
+    async def on_group_gate(self, event: AstrMessageEvent):
+        try:
+            if self._at_bot(event):
+                return
+            text = event.message_str or ""
+            if self._gate_score(text) < int(self._gate_cfg().get("min_score") or 6):
+                return
+            import random as _random
+            if _random.random() > float(self._gate_cfg().get("reply_chance") or 0.55):
+                return
+            if not self._gate_allow(event):
+                return
+            reply = await self._gate_reply(text)
+            if reply:
+                await self._send_text(event, reply)
+        except Exception as exc:
+            logger.warning(f"[{PLUGIN_NAME}] 群聊门禁失败: {exc!r}")
+
+    async def _gate_reply(self, text: str) -> str:
+        cfg = self._gate_cfg()
+        prompt = (
+            "你是「大肥鱼」，傲娇大小姐，住在 QQ 群里。"
+            f"群友刚说：{text[:120]}\n"
+            "用 20~40 字接一句，可以损一句但要有温度。不要复述、不要解释、不要表情符号。"
+        )
+        try:
+            provider = self.context.get_using_provider()
+            if provider is None:
+                return ""
+            resp = await asyncio.wait_for(provider.text_chat(prompt=prompt), timeout=20)
+            out = str(getattr(resp, "completion_text", "") or "").strip()
+            return out[: int(cfg.get("max_chars") or 60)]
+        except Exception:
+            return ""
+
+    # ---------- 语义表情包 ----------
+
+    _EMOTIONS = ("happy", "speechless", "eat", "eat_melon", "shy")
+    _EMO_RULES = {
+        "happy": ("开心", "哈哈", "笑", "好耶", "棒", "喜欢"),
+        "speechless": ("无语", "沉默", "服了", "离谱", "算了", "。"),
+        "eat": ("吃", "饿", "饭", "夜宵", "奶茶"),
+        "eat_melon": ("瓜", "八卦", "听说", "吃瓜", "内幕"),
+        "shy": ("害羞", "脸红", "别", "讨厌", "哼"),
+    }
+
+    def _meme_root(self) -> Path:
+        return Path(__file__).resolve().parent / "data" / "memes"
+
+    def _ensure_meme_dirs(self) -> None:
+        for emo in self._EMOTIONS:
+            (self._meme_root() / emo).mkdir(parents=True, exist_ok=True)
+
+    def _detect_emotion(self, text: str) -> str:
+        t = text or ""
+        best, score = "speechless", 0
+        for emo, kws in self._EMO_RULES.items():
+            s = sum(1 for k in kws if k in t)
+            if s > score:
+                best, score = emo, s
+        return best
+
+    def _pick_meme(self, emotion: str) -> Path | None:
+        import random as _random
+        self._ensure_meme_dirs()
+        pool = [
+            p for p in (self._meme_root() / emotion).glob("*")
+            if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".gif", ".webp")
+        ]
+        return _random.choice(pool) if pool else None
+
+    def _save_meme(self, data: bytes, emotion: str, suffix: str = ".jpg") -> Path | None:
+        import uuid as _uuid
+        self._ensure_meme_dirs()
+        if emotion not in self._EMOTIONS:
+            emotion = "speechless"
+        path = self._meme_root() / emotion / f"m_{_uuid.uuid4().hex[:8]}{suffix}"
+        try:
+            path.write_bytes(data)
+            return path
+        except Exception:
+            return None
+
+    @filter.command("收表情包")
+    async def cmd_save_meme(self, event: AstrMessageEvent):
+        try:
+            args = ((event.message_str or "").split(maxsplit=1) + [""])[1].strip().lower()
+            emotion = args if args in self._EMOTIONS else "speechless"
+            images = [c for c in (event.message_obj.message or []) if isinstance(c, Image)]
+            if not images:
+                yield event.plain_result("先发张图再让我收，空手收什么？")
+                return
+            saved = 0
+            for comp in images:
+                try:
+                    data = await comp.convert_to_base64()
+                    import base64 as _b64
+                    raw = _b64.b64decode(data.split(",", 1)[-1])
+                    if self._save_meme(raw, emotion):
+                        saved += 1
+                except Exception:
+                    continue
+            yield event.plain_result(f"收了 {saved} 张，归到 {emotion}。")
+        except Exception as exc:
+            logger.warning(f"[{PLUGIN_NAME}] 收表情包失败: {exc!r}")
+
     async def initialize(self):
         self._load_config(force=True)
         self._load_state()

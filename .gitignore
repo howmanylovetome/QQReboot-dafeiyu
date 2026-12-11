@@ -16,6 +16,12 @@ logs/
 .last_restart
 .dafeiyu-install.json
 **/*_state.json
+**/data/autonomy_log.json
+**/data/memes/*/*.jpg
+**/data/memes/*/*.jpeg
+**/data/memes/*/*.png
+**/data/memes/*/*.gif
+**/data/memes/*/*.webp
 
 # ============ 大体积模型与音频（用户自备）============
 *.pth

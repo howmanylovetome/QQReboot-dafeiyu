@@ -1170,3 +1170,92 @@ def stage_up_kind(result: dict[str, Any]) -> str:
         if kind in kinds:
             return kind
     return "manual"
+
+
+# ===== DAFEIYU-AUTONOMY-PATCH =====
+# ---------- 外部节律 + 概率掷骰（bond 侧：只做心情微调与决策留痕，不抢话）----------
+
+def _dfy_bond_paths():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent
+    return root / "data" / "autonomy_log.json", root / "bond_state.json"
+
+
+def _dfy_bond_patch(cls):
+    import asyncio
+    import json
+    import random
+    import time as _time
+    from datetime import datetime as _dt
+
+    orig_init = getattr(cls, "initialize", None)
+
+    async def _loop(self):
+        await asyncio.sleep(180)
+        while True:
+            try:
+                now = _dt.now()
+                hm = now.strftime("%H:%M")
+                weight = 1.0
+                if "11:30" <= hm <= "13:00":
+                    weight = 1.35
+                elif hm >= "22:30" or hm <= "01:00":
+                    weight = 1.5
+                if now.weekday() >= 5:
+                    weight *= 1.2
+                chance = min(0.6, 0.22 * weight)
+                roll = random.random()
+                act = roll < chance
+                log_path, state_path = _dfy_bond_paths()
+                if act:
+                    try:
+                        st = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
+                    except Exception:
+                        st = {}
+                    mood = float(st.get("mood") or 0) + random.choice([0.5, 1.0])
+                    st["mood"] = max(-50.0, min(50.0, mood))
+                    try:
+                        state_path.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+                    except Exception:
+                        pass
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    rows = json.loads(log_path.read_text(encoding="utf-8")) if log_path.is_file() else []
+                except Exception:
+                    rows = []
+                if not isinstance(rows, list):
+                    rows = []
+                rows.append({
+                    "ts": now.strftime("%Y-%m-%d %H:%M:%S"),
+                    "date": now.strftime("%Y-%m-%d"),
+                    "scope": "bond",
+                    "rhythm_weight": round(weight, 2),
+                    "chance": round(chance, 2),
+                    "roll": round(roll, 2),
+                    "action": "mood_nudge" if act else "silent",
+                    "reason": f"节律={weight:.2f}，掷出 {roll:.2f}" + ("，心情+1" if act else "，保持安静"),
+                })
+                log_path.write_text(json.dumps(rows[-200:], ensure_ascii=False, indent=1), encoding="utf-8")
+            except Exception:
+                pass
+            await asyncio.sleep(random.randint(30 * 60, 55 * 60))
+
+    async def initialize(self):
+        if orig_init is not None:
+            await orig_init(self)
+        try:
+            self._autonomy_task = asyncio.create_task(_loop(self))
+        except Exception:
+            pass
+
+    cls.initialize = initialize
+    return cls
+
+
+try:
+    for _obj in list(globals().values()):
+        if isinstance(_obj, type) and _obj.__name__.endswith("Plugin"):
+            _dfy_bond_patch(_obj)
+            break
+except Exception:
+    pass
