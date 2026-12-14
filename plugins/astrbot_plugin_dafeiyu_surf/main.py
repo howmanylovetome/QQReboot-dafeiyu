@@ -79,6 +79,20 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "allow_private": True,
     "allow_group": True,
     "mute_keywords": [],
+    # ---------- 真实浏览器刷抖音（宿主机代理，默认关闭）----------
+    "douyin_browser": {
+        "enabled": False,
+        "agent_url": "http://host.docker.internal:7980",
+        "auto_comment": False,
+        "max_daily_comments": 8,
+        "videos_per_run": 3,
+        "dwell_min": 8,
+        "dwell_max": 20,
+        "like": True,
+        "comment_max_chars": 35,
+        "notify_umo": "",
+        "request_timeout": 420,
+    },
     "fallback_lines": [
         "这条我扫过了，没什么意思，你们自己看吧。",
         "哟，还知道给我看这个？行吧，勉强算你有点品味。",
@@ -167,6 +181,8 @@ class SurfPlugin(Star):
         self._warned = False
 
     async def initialize(self) -> None:
+        global _DFY_SURF_INSTANCE
+        _DFY_SURF_INSTANCE = self
         logger.info("[刷视频] 已加载，冷却 %ss / 每日 %s 次",
                     self._conf.get("cooldown_seconds"), self._conf.get("daily_limit"))
 
@@ -462,6 +478,143 @@ class SurfPlugin(Star):
     async def cmd_both(self, event: AstrMessageEvent):
         yield await self._cmd_share(event, "both")
 
+    # ---------------- 真实浏览器刷抖音（宿主机代理）----------------
+
+    def _dy_cfg(self) -> dict[str, Any]:
+        conf = dict(DEFAULT_CONFIG["douyin_browser"])
+        block = self._conf.get("douyin_browser")
+        if isinstance(block, dict):
+            conf.update(block)
+        return conf
+
+    async def _dy_call(self, path: str, payload: dict | None = None, timeout: int | None = None) -> dict[str, Any]:
+        cfg = self._dy_cfg()
+        base = str(cfg.get("agent_url") or "").rstrip("/")
+        if not base:
+            return {"ok": False, "error": "未配置 agent_url"}
+        session = await self._get_session()
+        total = timeout or int(cfg.get("request_timeout") or 420)
+        async with session.post(f"{base}{path}", json=payload or {},
+                                timeout=aiohttp.ClientTimeout(total=total)) as resp:
+            if resp.status != 200:
+                return {"ok": False, "error": f"代理 HTTP {resp.status}"}
+            return await resp.json(content_type=None)
+
+    async def _dy_status(self) -> dict[str, Any]:
+        cfg = self._dy_cfg()
+        base = str(cfg.get("agent_url") or "").rstrip("/")
+        session = await self._get_session()
+        async with session.get(f"{base}/health", timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            return await resp.json(content_type=None)
+
+    async def _dy_comment(self, item: dict[str, Any]) -> str:
+        cfg = self._dy_cfg()
+        limit = int(cfg.get("comment_max_chars") or 35)
+        prompt = (
+            f"视频标题：{item.get('title') or '（无）'}\n"
+            f"作者：{item.get('author') or '（无）'}\n"
+            f"热评：{' / '.join(item.get('comments') or []) or '（无）'}\n\n"
+            f"用大肥鱼（傲娇大小姐）的口吻写一条神评论，{limit} 字以内，口语、不解释、不带表情符号。"
+        )
+        try:
+            provider = self.context.get_using_provider()
+            if provider is None:
+                return ""
+            resp = await asyncio.wait_for(
+                provider.text_chat(prompt=prompt, system_prompt=SYSTEM_PROMPT),
+                timeout=float(self._conf.get("llm_timeout", 25)),
+            )
+            text = str(getattr(resp, "completion_text", "") or "").strip().replace("\n", " ")
+            return text[:limit]
+        except Exception:
+            return ""
+
+    @filter.command("登录抖音")
+    async def cmd_dy_login(self, event: AstrMessageEvent):
+        cfg = self._dy_cfg()
+        if not cfg.get("enabled"):
+            yield event.plain_result("抖音浏览器模块没开（surf_config.json → douyin_browser.enabled）。")
+            return
+        yield event.plain_result("正在宿主机拉起浏览器…请在电脑上扫码，最多等 180 秒。")
+        try:
+            res = await self._dy_call("/login", {"timeout": 180}, timeout=240)
+        except Exception as exc:
+            res = {"ok": False, "error": f"连不上代理：{exc!r}"}
+        if res.get("ok"):
+            yield event.plain_result("登录成功，Cookie 已存。之后发「去刷会抖音」就行。")
+        else:
+            yield event.plain_result(f"没登上：{res.get('error') or '未知原因'}。先跑 scripts\\login_douyin.ps1 -Serve。")
+
+    @filter.command("抖音状态")
+    async def cmd_dy_status(self, event: AstrMessageEvent):
+        try:
+            st = await self._dy_status()
+            yield event.plain_result(
+                f"代理在线={st.get('ok')} 已登录={st.get('logged_in')} 今日评论={st.get('comments_today')}"
+            )
+        except Exception:
+            yield event.plain_result("代理没起：先在宿主机跑 scripts\\login_douyin.ps1 -Serve")
+
+    @filter.command("去刷会抖音")
+    async def cmd_dy_browse(self, event: AstrMessageEvent):
+        cfg = self._dy_cfg()
+        if not cfg.get("enabled"):
+            yield event.plain_result("抖音浏览器模块没开（surf_config.json → douyin_browser.enabled）。")
+            return
+        gate = self._gate(event)
+        if gate:
+            yield event.plain_result(gate)
+            return
+        yield event.plain_result("我去刷会儿……别催。")
+        try:
+            res = await self._dy_call("/browse", {
+                "count": int(cfg.get("videos_per_run") or 3),
+                "dwell_min": int(cfg.get("dwell_min") or 8),
+                "dwell_max": int(cfg.get("dwell_max") or 20),
+                "auto_comment": bool(cfg.get("auto_comment")),
+                "max_daily_comments": int(cfg.get("max_daily_comments") or 8),
+                "like": bool(cfg.get("like", True)),
+            })
+        except Exception as exc:
+            res = {"ok": False, "error": f"代理无响应：{exc!r}"}
+        if not res.get("ok"):
+            yield event.plain_result(f"刷不动：{res.get('error') or '未知'}。遇到验证就停，不会硬试。")
+            return
+        items = res.get("items") or []
+        if not items:
+            yield event.plain_result("推荐流没抓到东西，等会儿再说。")
+            return
+        lines = ["刷完了，今天看到这些："]
+        for it in items[:5]:
+            seg = f"· {it.get('title') or '（无标题）'}"
+            if it.get("author"):
+                seg += f" @{it['author']}"
+            if it.get("comment"):
+                seg += f"｜我评：{it['comment']}"
+            lines.append(seg)
+            if it.get("url"):
+                lines.append(f"  {it['url']}")
+        yield event.plain_result(self._clip("\n".join(lines)))
+
+    async def browse_for_owner(self, count: int = 3) -> str:
+        """给 life 插件的自主意识调用的入口（联动摸鱼）。"""
+        cfg = self._dy_cfg()
+        if not cfg.get("enabled"):
+            return ""
+        try:
+            res = await self._dy_call("/browse", {
+                "count": count,
+                "auto_comment": bool(cfg.get("auto_comment")),
+                "max_daily_comments": int(cfg.get("max_daily_comments") or 8),
+            })
+        except Exception:
+            return ""
+        items = res.get("items") or []
+        if not res.get("ok") or not items:
+            return ""
+        it = items[0]
+        return f"刚刷到：{it.get('title') or ''} {it.get('url') or ''}".strip()
+
     async def _cmd_share(self, event: AstrMessageEvent, platform: str):
         if not self._conf.get("enabled", True):
             return None
@@ -475,3 +628,7 @@ class SurfPlugin(Star):
         except Exception as exc:
             logger.warning("[刷视频] 热榜失败: %r", exc)
             return event.plain_result("刷不动了，网络在跟我作对。")
+
+
+# 供 life 自主意识联动调用（模块级单例）
+_DFY_SURF_INSTANCE = None

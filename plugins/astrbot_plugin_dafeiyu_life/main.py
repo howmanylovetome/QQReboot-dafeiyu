@@ -202,6 +202,7 @@ class DafeiyuLifePlugin(Star):
         "quiet_start": "01:30",
         "quiet_end": "07:30",
         "weekend_bonus": 1.2,
+        "surf_on_autonomy": False,
         "rhythm": {
             "lunch": {"start": "11:30", "end": "13:00", "weight": 1.35},
             "night": {"start": "22:30", "end": "01:00", "weight": 1.5},
@@ -322,6 +323,7 @@ class DafeiyuLifePlugin(Star):
             await self._notify_owner(line)
             self._autonomy_log(entry)
             logger.info("[生活] 自主意识开口: %s", line)
+            await self._maybe_surf_douyin()
         except Exception as exc:
             entry["action"] = "silent"
             entry["reason"] += f"（发送失败: {exc!r}）"
@@ -339,6 +341,23 @@ class DafeiyuLifePlugin(Star):
             lo = max(5, int(cfg.get("min_interval_min") or 25))
             hi = max(lo + 5, int(cfg.get("max_interval_min") or 60))
             await asyncio.sleep(_random.randint(lo * 60, hi * 60))
+
+    async def _maybe_surf_douyin(self) -> None:
+        """自主意识开口后，按开关联动 surf 插件去刷会儿抖音（失败静默）。"""
+        import sys as _sys
+
+        if not self._autonomy_cfg().get("surf_on_autonomy"):
+            return
+        try:
+            mod = _sys.modules.get("astrbot_plugin_dafeiyu_surf.main")
+            inst = getattr(mod, "_DFY_SURF_INSTANCE", None) if mod else None
+            if inst is None:
+                return
+            text = await inst.browse_for_owner(3)
+            if text:
+                await self._notify_owner(text)
+        except Exception as exc:
+            logger.warning("[生活] 联动刷抖音失败: %r", exc)
 
     def _start_autonomy(self) -> None:
         if getattr(self, "_autonomy_task", None):

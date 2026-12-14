@@ -69,6 +69,27 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
 
 看门狗：`scripts\watchdog.ps1` 升级为**心跳探测 + 分级恢复**，每轮检查 网络 → 引擎 → 容器 → healthcheck → WebSocket(6199/0x1837)，事件写 `logs\watchdog-events.jsonl`，可用 `-Once` 单跑一轮自检。
 
+### 刷抖音（真实浏览器，可选；v1.1.0 新增）
+
+前提：本机装了 **Edge 或 Chrome**（不下载任何浏览器内核）+ 宿主机 Python 3.10+。
+
+1. 装依赖（只装 Python 包）：`python -m pip install playwright`
+2. 首次登录：`powershell -File scripts\login_douyin.ps1 -InstallDir "E:\bots\dafeiyu"` → 弹出有头浏览器，手机扫码
+3. 起常驻代理：同一条命令加 `-Serve`（窗口留着，监听 `127.0.0.1:7980`）
+4. 开开关：`plugins\astrbot_plugin_dafeiyu_surf\surf_config.json` → `douyin_browser.enabled = true`
+5. 使用：`登录抖音`、`去刷会抖音`、`抖音状态`
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `auto_comment` | `false` | 默认只浏览不评论，开了才会输入 |
+| `max_daily_comments` | `8` | 每日评论硬上限，到顶当天只浏览 |
+| `videos_per_run` | `3` | 单次 1~5 条（代码强制夹取） |
+| `dwell_min` / `dwell_max` | `8 / 20` | 每条视频随机停留秒数 |
+| `like` | `true` | 是否顺手点赞 |
+| `comment_max_chars` | `35` | 神评论硬截断 |
+
+遇到验证码或登录失效 **立即中止**，插件会转告主人，绝不死循环重试；容器内不装浏览器，代理只跑在宿主机。
+
 ## 📁 仓库结构
 
 ```
