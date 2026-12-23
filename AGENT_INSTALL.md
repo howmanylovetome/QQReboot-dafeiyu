@@ -28,7 +28,7 @@
 
 1. 确认 `docker info` 能返回 ServerVersion。
 2. 镜像：
-   - `soulter/astrbot:latest`：可 `docker pull`。
+   - `soulter/astrbot@sha256:47a2c782e6c1946bbe02412bc1777bf87711fca4a6c471442acfb085dcb87687`：当前验证通过的稳定镜像，`docker pull` 时按此 digest 固定。
    - `mlikiowa/napcat-docker:v4.18.42`：**官方已下架**，只能 `docker load -i <归档>.tar`，禁止 `docker compose pull napcat`。
 3. 依赖：PowerShell 5.1+、Git。
 
@@ -43,6 +43,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
 - 加 `-NonInteractive` 时若仍未给 `-InstallDir`，脚本回退到**当前目录**。
 - 装完检查这四个目录 / 文件都存在：`$InstallDir\docker-compose.yml`、`$InstallDir\.env`、`$InstallDir\astrbot-data\plugins\astrbot_plugin_dafeiyu_sing`、`$InstallDir\astrbot-data\plugins\astrbot_plugin_dafeiyu_surf`。
 - 打开 `docker-compose.yml` 看 `volumes` 是否指向 `$InstallDir`；若是 `D:/qqbot` 说明渲染失败，停下重来。
+- 重复运行安装器默认会先备份并保留已有的插件 `*_config.json`、`*_state.json`、`data/`、`.env` 与 `docker-compose.yml`；只有显式加 `-Force` 才允许重置这些内容，正常更新不要加。
 
 ## 第 3 步 · 模型与语音
 
@@ -60,9 +61,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
 "local_gpu_tts": {
   "enabled": true,
   "api_url": "http://127.0.0.1:9880",
-  "refer_wav_path": "<$InstallDir>/astrbot-data/voice_models/roxy/roxy_ref.wav"
+  "refer_wav_path": "E:/bots/dafeiyu/astrbot-data/voice_models/roxy/roxy_ref.wav"
 }
 ```
+
+> 把 `E:/bots/dafeiyu` 换成本机实际 `$InstallDir`；JSON 里不能直接写 PowerShell 变量。
 
 **活人感语音克隆（第 6 条答「有」才做）**：参考干声放进
 `$InstallDir\astrbot-data\plugins\astrbot_plugin_dafeiyu_sing\models\ref_audio\`（一个文件就够，5~15 秒、无 BGM），
@@ -102,13 +105,15 @@ powershell -File .\scripts\setup_rvc_server.ps1 -InstallDir "E:\bots\dafeiyu" `
 docker exec astrbot sh -c "grep 1837 /proc/net/tcp | grep -c ' 01 '"   # 1=在线
 ```
 
+5. 如果离线且 NapCat 日志出现二维码、扫码或登录失效特征，看门狗会自动创建 `$InstallDir\.need_verify`，此后只记录提醒、不再重启 NapCat。人工扫码成功后删除该文件（WS 恢复在线时也会自动清除）即可让看门狗恢复自动恢复逻辑。
+
 ## 第 5 步 · 验收
 
 1. 私聊「唱首歌」→ 应收到一条语音；「查看好感度」→ 应有文字。
 2. 「刷B站」或直接发一个 B 站链接 → 应返回一条热点分享 / 锐评，且 90 秒内再发会被冷却拦下。
 3. `docker logs astrbot --tail 50` 搜 `Traceback`，无输出即通过。
-3. 唱歌无声：查 `Get-NetTCPConnection -LocalPort 9880`，再查 `sing_config.json` 的 `rvc_model_name` 是否误开。
-4. 掉线：先重启 `astrbot`；仍掉线再 `docker restart napcat` 并扫码，别连着重启（会触发 QQ 风控）。
+4. 唱歌无声：查 `Get-NetTCPConnection -LocalPort 9880`，再查 `sing_config.json` 的 `rvc_model_name` 是否误开。
+5. 掉线：先重启 `astrbot`；仍掉线再 `docker restart napcat` 并扫码，别连着重启（会触发 QQ 风控）。若 `.need_verify` 已存在，先人工扫码并删除它再恢复自动恢复。
 
 ---
 

@@ -1158,6 +1158,13 @@ class DafeiyuBondPlugin(Star):
         task = self._theater_task
         if task is not None and not task.done():
             task.cancel()
+        autonomy_task = getattr(self, "_autonomy_task", None)
+        if autonomy_task is not None and not autonomy_task.done():
+            autonomy_task.cancel()
+            try:
+                await autonomy_task
+            except asyncio.CancelledError:
+                pass
         self._save_state()
         logger.info(f"[{PLUGIN_NAME}] 已卸载")
 

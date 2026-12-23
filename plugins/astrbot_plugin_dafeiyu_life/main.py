@@ -383,6 +383,13 @@ class DafeiyuLifePlugin(Star):
         )
 
     async def terminate(self) -> None:
+        task = getattr(self, "_autonomy_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
         if self._session and not self._session.closed:
             await self._session.close()
 

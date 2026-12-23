@@ -94,6 +94,15 @@ function Test-Online {
     return ($est -and [int]$est -gt 0)
 }
 
+function Test-NapcatNeedsVerify {
+    $text = ''
+    try {
+        $text = (& $docker logs --tail 1000 napcat 2>&1 | Out-String)
+    } catch { return $false }
+    if ([string]::IsNullOrWhiteSpace($text)) { return $false }
+    return [bool]($text -match '二维码|扫码|扫描|qrcode|qr code|登录失效|登录态已失效|快速登录错误|请重新登录|需要重新登录|login.*(?:expired|failed)|scan.*qr')
+}
+
 function Invoke-Check {
     $hb = [ordered]@{
         ts       = (Get-Date).ToString('o')
@@ -153,7 +162,13 @@ function Invoke-Check {
         return $hb
     }
 
-    # ---------- 5. 已判定需人工验证：不重启，只提醒 ----------
+    # ---------- 5. 离线：识别二维码/待扫码/登录失效，自动落人工验证标记 ----------
+    if (-not (Test-Path $flag) -and (Test-NapcatNeedsVerify)) {
+        Set-Content -Path $flag -Value "需要人工扫码验证 QQ 登录：$webui" -Encoding UTF8
+        Write-Event 'verify' 'QR/pending login detected - created verify flag' 'set-flag'
+    }
+
+    # ---------- 6. 已判定需人工验证：不重启，只提醒 ----------
     if (Test-Path $flag) {
         $age = ((Get-Date) - (Get-Item $flag).LastWriteTime).TotalMinutes
         if ($age -ge 10) {
@@ -164,7 +179,7 @@ function Invoke-Check {
         return $hb
     }
 
-    # ---------- 6. 先重启 astrbot（成本最低）----------
+    # ---------- 7. 先重启 astrbot（成本最低）----------
     if ($hb.health -notmatch 'healthy') {
         Write-Event 'recover' 'astrbot not healthy -> docker restart astrbot' 'restart-astrbot'
         & $docker restart astrbot | Out-Null
@@ -173,7 +188,7 @@ function Invoke-Check {
         if (Test-Online) { $hb.ws = $true; Write-Event 'recover' 'WS restored after astrbot restart' 'ok'; return $hb }
     }
 
-    # ---------- 7. 再重启 napcat，带 30 分钟退避 ----------
+    # ---------- 8. 再重启 napcat，带 30 分钟退避 ----------
     $since = Minutes-SinceRestart
     if ($since -lt $backoffMinutes) {
         Write-Event 'backoff' ("WS dead but backoff active ({0:N0} min < {1} min)" -f $since, $backoffMinutes) 'none'

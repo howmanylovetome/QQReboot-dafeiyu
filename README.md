@@ -6,7 +6,7 @@
 
 ---
 
-## 📋 部署前信息确认清单（先答完这 6 条，再动手）
+## 📋 部署前信息确认清单（先答完这 7 条，再动手）
 
 | # | 要确认的事 | 你要提供什么 | 不提供的后果 |
 |---|---|---|---|
@@ -18,7 +18,9 @@
 | 6 | **参考干声（可选）** | 5~15 秒纯人声片段（无 BGM），放进 `plugins\astrbot_plugin_dafeiyu_sing\models\ref_audio\`；想开云端克隆再给 Breeze / ElevenLabs / Fish 的 Key | 不影响跑通，只影响音色像不像 |
 | 7 | **Docker Desktop** | 已安装并能正常启动 | 两个容器都起不来 |
 
-> **一句话给普通用户**：你不需要会用命令行。把这行仓库地址发给你的 AI 编程助手（DeepSeek / Claude Code / 豆包 / Cursor 都行），说「照 README 和 AGENT_INSTALL.md 帮我装一个」，它会先逐条问你上面 6 项，确认后再全自动完成部署。
+> **一句话给普通用户**：你不需要会用命令行。把这行仓库地址发给你的 AI 编程助手（DeepSeek / Claude Code / 豆包 / Cursor 都行），说「照 README 和 AGENT_INSTALL.md 帮我装一个」，它会先逐条问你上面 7 项，确认后再全自动完成部署。
+>
+> **版本提示**：新机请按 `main` 或标签 `v1.1.1` 部署；`v1.0.0` / `v1.1.0` 不含看门狗防风控修复，不建议用于新部署。
 
 ---
 
@@ -37,6 +39,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
 3. 生成 `.env`、`docker-compose.yml`（挂载路径 = 你的 `-InstallDir`）、`start_dafeiyu.bat`；
 4. 生成 `start-bot.ps1` / `watchdog.ps1` 两个守护脚本（自动定位它们所在目录，不认死盘符）；
 5. 打印下一步：填 Key → `docker load` NapCat 镜像 → 扫一次码。
+
+> 重复运行安装器默认会先备份并保留已有的 `*_config.json`、`*_state.json`、`data/`、`.env` 与 `docker-compose.yml`；只有显式加 `-Force` 才允许重置这些内容。
 
 > 不想用命令行？也可以只把仓库下载下来，然后对 AI 说："读 AGENT_INSTALL.md，逐条问我，然后装。"
 
@@ -67,7 +71,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
 
 决策留痕：`plugins\astrbot_plugin_dafeiyu_life\data\autonomy_log.json`（bond 同名文件，`scope: bond`），每条都带权重、概率、掷骰结果与简短理由，最多保留 200 条。
 
-看门狗：`scripts\watchdog.ps1` 升级为**心跳探测 + 分级恢复**，计划任务每 5 分钟以 `-Once` 单实例运行一轮（内置互斥锁，避免无限循环进程堆积），每轮检查 网络 → 引擎 → 容器 → healthcheck → WebSocket(6199/0x1837)，事件写 `logs\watchdog-events.jsonl`。
+看门狗：`scripts\watchdog.ps1` 升级为**心跳探测 + 分级恢复**，计划任务每 5 分钟以 `-Once` 单实例运行一轮（内置互斥锁，避免无限循环进程堆积），每轮检查 网络 → 引擎 → 容器 → healthcheck → WebSocket(6199/0x1837)，事件写 `logs\watchdog-events.jsonl`。检测到 WS 离线且 NapCat 日志出现二维码、扫码或登录失效特征时，会自动在安装目录创建 `.need_verify`，此后只记录提醒日志、不再重启 NapCat；人工扫码成功后删除 `.need_verify`（WS 恢复在线时也会自动清除）即可让看门狗恢复自动恢复逻辑。
 
 ### 刷抖音（真实浏览器，可选；v1.1.0 新增）
 

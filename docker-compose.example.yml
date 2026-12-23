@@ -12,7 +12,8 @@ name: dafeiyu
 services:
   # ---------- 核心框架：AstrBot ----------
   astrbot:
-    image: soulter/astrbot:latest
+    # 固定 2026-12-23 本机实际运行并验证过的 AstrBot 镜像，避免 :latest 漂移
+    image: soulter/astrbot@sha256:47a2c782e6c1946bbe02412bc1777bf87711fca4a6c471442acfb085dcb87687
     container_name: astrbot
     restart: unless-stopped
     environment:

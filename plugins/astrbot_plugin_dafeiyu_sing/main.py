@@ -740,7 +740,16 @@ class DafeiyuSingPlugin(Star):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
             )
-            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=20)
+            try:
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=20)
+            except asyncio.TimeoutError:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                await proc.wait()
+                logger.debug("[唱歌] 能量分析超时，已终止 ffmpeg")
+                return start
             if proc.returncode != 0 or not stdout:
                 return start
             samples = np.frombuffer(stdout, dtype=np.float32)
@@ -802,7 +811,16 @@ class DafeiyuSingPlugin(Star):
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
-            _, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
+            try:
+                _, stderr = await asyncio.wait_for(proc.communicate(), timeout=60)
+            except asyncio.TimeoutError:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                await proc.wait()
+                logger.warning("[唱歌] 渲染唱段超时，已终止 ffmpeg")
+                return None
             if proc.returncode != 0:
                 logger.warning(
                     "[唱歌] 渲染唱段失败: %s",
@@ -1041,7 +1059,16 @@ class DafeiyuSingPlugin(Star):
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
-            _, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            try:
+                _, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            except asyncio.TimeoutError:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                await proc.wait()
+                logger.warning("[唱歌] ffmpeg 超时（%.0fs），已终止", timeout)
+                return False
             if proc.returncode != 0:
                 logger.debug(
                     "[唱歌] ffmpeg 失败: %s",

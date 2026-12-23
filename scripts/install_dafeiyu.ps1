@@ -12,6 +12,8 @@
   小号 QQ 号（建议小号）。可留空，稍后改 .env。
 .PARAMETER RegisterAutostart
   注册开机自启快捷方式 + 每 5 分钟的掉线守护计划任务（-Once 单实例，防止进程堆积）。
+.PARAMETER Force
+  重置模式：删除并重建插件目录，覆盖 .env 与 docker-compose.yml（会先备份已有配置）。
 .EXAMPLE
   .\install_dafeiyu.ps1 -InstallDir "E:\bots\dafeiyu" -QQAccount 123456789
 #>
@@ -21,7 +23,8 @@ param(
     [string]$QQAccount,
     [switch]$NonInteractive,
     [switch]$RegisterAutostart,
-    [switch]$SkipDockerCheck
+    [switch]$SkipDockerCheck,
+    [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,6 +32,27 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Say($msg, $color = 'Gray') { Write-Host $msg -ForegroundColor $color }
 function Write-Utf8($path, $text) { [IO.File]::WriteAllText($path, $text, $Utf8NoBom) }
+
+function Copy-PluginCode {
+    param([string]$Source, [string]$Target, [switch]$Reset)
+    if ($Reset -and (Test-Path $Target)) { Remove-Item $Target -Recurse -Force }
+    if (-not (Test-Path $Target)) {
+        Copy-Item $Source $Target -Recurse -Force
+    }
+    else {
+        Get-ChildItem $Source -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+            $rel = $_.FullName.Substring($Source.Length).TrimStart('\')
+            $dest = Join-Path $Target $rel
+            $preserve = ($rel -match '(?i)(^|\\)data\\') -or ($_.Name -match '(?i)(_config|_state)\.json$')
+            if ($preserve -and (Test-Path $dest)) { return }
+            $dir = Split-Path $dest -Parent
+            if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+            Copy-Item $_.FullName $dest -Force
+        }
+    }
+    Get-ChildItem $Target -Recurse -Directory -Filter '__pycache__' -ErrorAction SilentlyContinue |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path (Join-Path $RepoRoot 'plugins'))) {
@@ -75,13 +99,58 @@ Say "  [1/6] 目录结构就绪" 'Green'
 
 # ---------------- 3. 插件 ----------------
 $pluginDst = Join-Path $InstallDir 'astrbot-data\plugins'
+
+# ---- 3.0 先备份已有配置（升级/重装保护）----
+$backupRoot = Join-Path $InstallDir 'backup'
+$backupDir  = Join-Path $backupRoot ("install_" + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+$backupItems = 0
+if (Test-Path (Join-Path $InstallDir '.env')) {
+    New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+    Copy-Item (Join-Path $InstallDir '.env') (Join-Path $backupDir '.env') -Force
+    $backupItems++
+}
+if (Test-Path (Join-Path $InstallDir 'docker-compose.yml')) {
+    New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+    Copy-Item (Join-Path $InstallDir 'docker-compose.yml') (Join-Path $backupDir 'docker-compose.yml') -Force
+    $backupItems++
+}
+$cfgRoot = Join-Path $InstallDir 'astrbot-data\config'
+if (Test-Path $cfgRoot) {
+    $cfgFiles = Get-ChildItem $cfgRoot -Recurse -File -ErrorAction SilentlyContinue
+    if ($cfgFiles) {
+        New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+        Copy-Item $cfgRoot (Join-Path $backupDir 'astrbot-data\config') -Recurse -Force
+        $backupItems++
+    }
+}
+if (Test-Path $pluginDst) {
+    Get-ChildItem $pluginDst -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        $pluginDir = $_.FullName
+        $backupPlugin = Join-Path $backupDir ("plugins\" + $_.Name)
+        $files = Get-ChildItem $pluginDir -Recurse -File -Include '*_config.json', '*_state.json' -ErrorAction SilentlyContinue
+        if ($files) {
+            foreach ($f in $files) {
+                $rel = $f.FullName.Substring($pluginDir.Length).TrimStart('\')
+                $dest = Join-Path $backupPlugin $rel
+                New-Item -ItemType Directory -Path (Split-Path $dest -Parent) -Force | Out-Null
+                Copy-Item $f.FullName $dest -Force
+                $backupItems++
+            }
+        }
+        $dataDir = Join-Path $pluginDir 'data'
+        if (Test-Path $dataDir) {
+            New-Item -ItemType Directory -Path $backupPlugin -Force | Out-Null
+            Copy-Item $dataDir (Join-Path $backupPlugin 'data') -Recurse -Force
+            $backupItems++
+        }
+    }
+}
+if ($backupItems -gt 0) { Say "  [backup] 已备份已有配置到 $backupDir" 'Green' }
+
 $count = 0
 Get-ChildItem (Join-Path $RepoRoot 'plugins') -Directory | ForEach-Object {
     $target = Join-Path $pluginDst $_.Name
-    if (Test-Path $target) { Remove-Item $target -Recurse -Force }
-    Copy-Item $_.FullName $target -Recurse -Force
-    Get-ChildItem $target -Recurse -Directory -Filter '__pycache__' -ErrorAction SilentlyContinue |
-        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-PluginCode -Source $_.FullName -Target $target -Reset:$Force
     $count++
     Say "        + $($_.Name)"
 }
@@ -129,20 +198,50 @@ if ($QQAccount -and $QQAccount -notmatch '^\d{5,12}$') {
 }
 
 $envFile = Join-Path $InstallDir '.env'
-$envText = @"
+$envExists = Test-Path $envFile
+if ($Force -or -not $envExists) {
+    $envText = @"
 # 由 install_dafeiyu.ps1 生成于 $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
 # 本文件含账号信息，已被 .gitignore 屏蔽，绝不要提交到仓库。
 QQ_ACCOUNT=$QQAccount
 QQ_PASSWORD=
 INSTALL_DIR=$posixDir
 "@
-Write-Utf8 $envFile $envText
+    Write-Utf8 $envFile $envText
+}
+else {
+    $envText = [IO.File]::ReadAllText($envFile, [Text.Encoding]::UTF8)
+    $nl = [Environment]::NewLine
+    if (-not [string]::IsNullOrWhiteSpace($QQAccount)) {
+        if ($envText -match '(?m)^QQ_ACCOUNT=[^\r\n]*') {
+            $envText = [regex]::Replace($envText, '(?m)^QQ_ACCOUNT=[^\r\n]*', "QQ_ACCOUNT=$QQAccount")
+        }
+        else {
+            if ($envText.Length -gt 0 -and -not $envText.EndsWith("`n")) { $envText += $nl }
+            $envText += "QQ_ACCOUNT=$QQAccount$nl"
+        }
+    }
+    if ($envText -match '(?m)^INSTALL_DIR=[^\r\n]*') {
+        $envText = [regex]::Replace($envText, '(?m)^INSTALL_DIR=[^\r\n]*', "INSTALL_DIR=$posixDir")
+    }
+    else {
+        if ($envText.Length -gt 0 -and -not $envText.EndsWith("`n")) { $envText += $nl }
+        $envText += "INSTALL_DIR=$posixDir$nl"
+    }
+    Write-Utf8 $envFile $envText
+    Say "        .env 已保留并合并现有配置（QQ_PASSWORD 未改动）" 'Gray'
+}
 
 $composeTpl = Join-Path $RepoRoot 'docker-compose.example.yml'
 $composeOut = Join-Path $InstallDir 'docker-compose.yml'
-$compose = [IO.File]::ReadAllText($composeTpl, [Text.Encoding]::UTF8).Replace('{{INSTALL_DIR}}', $posixDir)
-Write-Utf8 $composeOut $compose
-Say "  [4/6] .env 与 docker-compose.yml 已生成（挂载路径 = 安装目录）" 'Green'
+if ($Force -or -not (Test-Path $composeOut)) {
+    $compose = [IO.File]::ReadAllText($composeTpl, [Text.Encoding]::UTF8).Replace('{{INSTALL_DIR}}', $posixDir)
+    Write-Utf8 $composeOut $compose
+}
+else {
+    Say "        docker-compose.yml 已保留现有配置" 'Gray'
+}
+Say "  [4/6] .env 与 docker-compose.yml 已就绪（挂载路径 = 安装目录）" 'Green'
 
 # ---------------- 6. 运行时脚本 ----------------
 foreach ($f in 'start-bot.ps1', 'watchdog.ps1') {
