@@ -11,7 +11,7 @@
 .PARAMETER QQAccount
   小号 QQ 号（建议小号）。可留空，稍后改 .env。
 .PARAMETER RegisterAutostart
-  注册开机自启快捷方式 + 每 2 分钟的掉线守护计划任务。
+  注册开机自启快捷方式 + 每 5 分钟的掉线守护计划任务（-Once 单实例，防止进程堆积）。
 .EXAMPLE
   .\install_dafeiyu.ps1 -InstallDir "E:\bots\dafeiyu" -QQAccount 123456789
 #>
@@ -174,9 +174,9 @@ Say "  [5/6] 启动/守护脚本已就位" 'Green'
 if ($RegisterAutostart) {
     $watchdogPs1 = Join-Path $InstallDir 'watchdog.ps1'
     if (Test-Path $watchdogPs1) {
-        $tr = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$watchdogPs1`""
-        schtasks.exe /Create /F /SC MINUTE /MO 2 /TN 'DaFeiYu-Watchdog' /TR $tr 2>&1 | Out-Null
-        Say "        已注册计划任务 DaFeiYu-Watchdog（每 2 分钟）"
+        $tr = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$watchdogPs1`" -Once"
+        schtasks.exe /Create /F /SC MINUTE /MO 5 /TN 'DaFeiYu-Watchdog' /TR $tr 2>&1 | Out-Null
+        Say "        已注册计划任务 DaFeiYu-Watchdog（每 5 分钟，-Once 单实例）"
     }
     try {
         $startup = [Environment]::GetFolderPath('Startup')

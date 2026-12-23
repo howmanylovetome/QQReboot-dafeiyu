@@ -64,5 +64,5 @@ QQ 指令 ──► surf/main.py ──HTTP──► douyin_browser.py ──►
 
 - `scripts/install_dafeiyu.ps1 -InstallDir <path>`：渲染 compose、写 .env、装插件
 - `scripts/login_douyin.ps1 -Serve`：起抖音代理（常驻窗口）
-- `scripts/watchdog.ps1 -Once|loop`：五级心跳 + 分级恢复 + 30 分钟退避
+- `scripts/watchdog.ps1 -Once`：计划任务每 5 分钟单实例跑一轮（`loop` 仅手动调试）；五级心跳 + 分级恢复 + 30 分钟退避
 - 事件留痕：`logs/watchdog-events.jsonl`、`data/autonomy_log.json`

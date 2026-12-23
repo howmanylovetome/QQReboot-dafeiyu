@@ -67,7 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_dafeiyu.ps
 
 决策留痕：`plugins\astrbot_plugin_dafeiyu_life\data\autonomy_log.json`（bond 同名文件，`scope: bond`），每条都带权重、概率、掷骰结果与简短理由，最多保留 200 条。
 
-看门狗：`scripts\watchdog.ps1` 升级为**心跳探测 + 分级恢复**，每轮检查 网络 → 引擎 → 容器 → healthcheck → WebSocket(6199/0x1837)，事件写 `logs\watchdog-events.jsonl`，可用 `-Once` 单跑一轮自检。
+看门狗：`scripts\watchdog.ps1` 升级为**心跳探测 + 分级恢复**，计划任务每 5 分钟以 `-Once` 单实例运行一轮（内置互斥锁，避免无限循环进程堆积），每轮检查 网络 → 引擎 → 容器 → healthcheck → WebSocket(6199/0x1837)，事件写 `logs\watchdog-events.jsonl`。
 
 ### 刷抖音（真实浏览器，可选；v1.1.0 新增）
 

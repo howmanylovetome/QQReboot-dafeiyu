@@ -3,7 +3,7 @@
 .SYNOPSIS
   大肥鱼 · 断线自愈看门狗 v5（心跳探测 + 分级恢复 + 故障留痕）
 .DESCRIPTION
-  每 2 分钟一轮，依次检查：
+  由计划任务每 5 分钟以 -Once 单实例跑一轮，依次检查：
     1) 本机网络      —— 是否还能连出去
     2) Docker 引擎   —— ServerVersion 是否可读
     3) 容器存活      —— astrbot / napcat 是否 running
@@ -16,7 +16,7 @@
 .PARAMETER InstallDir
   安装目录。缺省读取 .dafeiyu-install.json，再缺省用本脚本所在目录。
 .PARAMETER Once
-  只跑一轮就退出（自检用）。
+  只跑一轮就退出（计划任务/自检使用）。
 .EXAMPLE
   .\watchdog.ps1 -InstallDir "E:\bots\dafeiyu" -Once
 #>
@@ -24,6 +24,10 @@ param(
     [string]$InstallDir = $PSScriptRoot,
     [switch]$Once
 )
+
+# 单实例锁：计划任务每轮以 -Once 方式启动，上一轮未结束时本轮直接退出，避免进程无限堆积
+$watchdogMutex = New-Object System.Threading.Mutex($false, 'Local\DafeiyuWatchdog')
+if (-not $watchdogMutex.WaitOne(0)) { exit }
 
 $ErrorActionPreference = 'SilentlyContinue'
 
